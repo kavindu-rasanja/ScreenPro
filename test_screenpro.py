@@ -110,6 +110,90 @@ class Checks(unittest.TestCase):
         s.close()
         w.close()
 
+    def test_follow_switches(self):
+        with patch.object(main, "load", return_value=r.DEFAULTS.copy()):
+            w = main.Main([(0, 0, 1920, 1080)])
+        with patch.object(w, "save"):
+            w.ratio.setCurrentText("9:16")
+            w.ratio.activated.emit(1)
+            w.follow.click()
+            w.typing.click()
+            self.assertEqual(w.cfg["ratio"], "9:16")
+            self.assertFalse(w.cfg["follow"])
+            self.assertFalse(w.cfg["typing"])
+            dialog = main.Settings(w, w.cfg)
+            self.assertFalse(dialog.fields["move_zoom"].isEnabled())
+            self.assertEqual(dialog.values(), w.cfg)
+            dialog.close()
+        w.close()
+
+    def test_follow_priority(self):
+        box = (-1920, 0, 1920, 1080)
+        z = r.Focus(dict(r.DEFAULTS, ratio="9:16", clicks=False, hold=0.5))
+        z.move(0, box, (-1900, 100))
+        self.assertEqual(z.crop(0, box)[0], -1920)
+        z.move(0.1, box, (-10, 100))
+        x, y, w, h = z.crop(1 / 30, box)
+        self.assertTrue(x <= -10 < x + w)
+        for i in range(2, 11):
+            x, y, w, h = z.crop(i / 30, box)
+        self.assertEqual(x + w, 0)
+        z.event(0.4, "type", (0.02, 0.95), None)
+        z.move(0.45, box, (-20, 100))
+        self.assertEqual(z.target, (0.02, 0.95))
+        for i in range(13, 25):
+            x, y, w, h = z.crop(i / 30, box)
+        self.assertEqual(x, -1920)
+        self.assertEqual(y + h, 1080)
+        self.assertLess(h, 560)
+        z.move(1, box, (-30, 100))
+        self.assertGreater(z.target[0], 0.95)
+        z.event(1.1, "type", (0.02, 0.1), None)
+        z.event(1.2, "click", (0.9, 0.8), None)
+        self.assertEqual(z.target, (0.9, 0.8))
+        z.cfg.update(follow=False, typing=False)
+        z.move(2, box, (-1800, 100))
+        z.event(2, "type", (0.01, 0.02), None)
+        self.assertEqual(z.target, (0.9, 0.8))
+
+    def test_movement_zoom(self):
+        box = (0, 0, 1280, 720)
+        z = r.Focus(dict(r.DEFAULTS, move_zoom=True))
+        z.move(0, box, (100, 100))
+        self.assertEqual(z.crop(0, box), box)
+        z.move(0.1, box, (1100, 500))
+        self.assertLess(z.crop(0.1, box)[2], 1280)
+        for i in range(1, 35):
+            z.move(i / 10, box, (1100, 500))
+            crop = z.crop(i / 10, box)
+        self.assertEqual(crop, box)
+
+    def test_output_ratios(self):
+        box = (0, 0, 1920, 1080)
+        expected = {
+            "9:16": (1080, 1920),
+            "4:3": (1440, 1080),
+            "1:1 / 4:4": (1080, 1080),
+            "16:9": (1920, 1080),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            for ratio, hd in expected.items():
+                cfg = dict(r.DEFAULTS, ratio=ratio, resolution="1080p", low=True)
+                self.assertEqual(r.size(box, cfg), hd)
+                cfg = r.effective(cfg)
+                dim = r.size(box, cfg)
+                self.assertEqual(dim[0] * hd[1], dim[1] * hd[0])
+                self.assertEqual(dim[1], 468 if ratio == "16:9" else 480)
+                img = QImage(*dim, QImage.Format_RGB32)
+                img.fill(QColor("green"))
+                path = Path(folder) / "ratio.mp4"
+                writer = r.Writer(path, dim, cfg, False)
+                writer.frame(img, 0)
+                writer.close()
+                with av.open(str(path)) as stream:
+                    frame = next(stream.decode(video=0))
+                    self.assertEqual((frame.width, frame.height), dim)
+
     def test_record(self):
         class FakeScreen:
             def __enter__(self):

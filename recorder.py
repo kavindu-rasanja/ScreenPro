@@ -16,7 +16,17 @@ import windows
 from sound import RATE, Mixer
 
 CREDIT = "Developed by Kavindu Rasanja"
+RATIOS = {
+    "Original": None,
+    "9:16": (9, 16),
+    "4:3": (4, 3),
+    "1:1 / 4:4": (1, 1),
+    "16:9": (16, 9),
+}
 DEFAULTS = {
+    "ratio": "Original",
+    "follow": True,
+    "move_zoom": False,
     "resolution": "720p",
     "fps": 30,
     "quality": "Balanced",
@@ -43,10 +53,29 @@ def effective(cfg):
     return cfg.copy()
 
 
+def framing(box, cfg):
+    """Largest rectangle with the requested shape that fits in the source."""
+    w, h = box[2:]
+    aspect = RATIOS.get(cfg["ratio"])
+    if not aspect:
+        return w, h
+    a, b = aspect
+    unit = min(w / a, h / b)
+    return round(a * unit), round(b * unit)
+
+
 def size(box, cfg):
     w, h = box[2:]
     if min(w, h) < 32:
         raise ValueError("Select a larger area.")
+    aspect = RATIOS.get(cfg["ratio"])
+    if aspect:
+        a, b = aspect
+        # Portrait uses the short side for HD presets. Keep 480p lightweight.
+        pixels = int(cfg["resolution"][:-1])
+        unit = pixels // (a if a < b and pixels >= 720 else b)
+        unit -= unit % 2
+        return a * unit, b * unit
     factor = min(1, int(cfg["resolution"][:-1]) / h, 3840 / w)
     return int(w * factor) // 2 * 2, int(h * factor) // 2 * 2
 
@@ -66,24 +95,47 @@ class Focus:
         self.target = (0.5, 0.5)
         self.zoom = 1.0
         self.mark = None
+        self.mouse = None
+        self.typing_until = -1
+
+    def move(self, t, box, mouse):
+        point = relative(box, mouse)
+        previous, self.mouse = self.mouse, mouse
+        if (
+            not self.cfg["follow"]
+            or not point
+            or previous == mouse
+            or t < self.typing_until
+        ):
+            return
+        self.target = point
+        if previous is not None and self.cfg["move_zoom"]:
+            self.until = t + self.cfg["hold"]
 
     def event(self, t, kind, point, mixer):
         if kind == "click":
+            self.typing_until = -1
             self.ring, self.mark = t, point
             if self.cfg["clicks"]:
                 mixer.click(t, point[0])
             if not self.cfg["zoom"]:
+                if self.cfg["follow"]:
+                    self.target = point
                 return
-        elif not self.cfg["typing"] or t - self.ring < 0.18:
+        elif not self.cfg["typing"]:
             return
+        else:
+            self.typing_until = t + self.cfg["hold"]
         self.target = point
         self.until = t + self.cfg["hold"]
 
     def crop(self, t, box):
         dt = min(0.15, max(0, t - self.last))
+        first_frame = self.last < 0
         self.last = t
         desired = self.cfg["scale"] if t < self.until else 1.0
-        if self.zoom < 1.005:
+        fw, fh = framing(box, self.cfg)
+        if first_frame or (self.zoom < 1.005 and (fw, fh) == box[2:]):
             self.x, self.y = self.target
         self.zoom += (desired - self.zoom) * (1 - exp(-dt * 11))
         if desired == 1 and self.zoom < 1.004:
@@ -91,7 +143,11 @@ class Focus:
         self.x += (self.target[0] - self.x) * (1 - exp(-dt * 13))
         self.y += (self.target[1] - self.y) * (1 - exp(-dt * 13))
         left, top, w, h = box
-        cw, ch = round(w / self.zoom), round(h / self.zoom)
+        cw, ch = round(fw / self.zoom), round(fh / self.zoom)
+        # Keep fast pointer jumps and line breaks inside the visible crop.
+        tx, ty = self.target
+        self.x = max(tx - 0.43 * cw / w, min(tx + 0.43 * cw / w, self.x))
+        self.y = max(ty - 0.43 * ch / h, min(ty + 0.43 * ch / h, self.y))
         return (
             left + min(w - cw, max(0, round(w * self.x - cw / 2))),
             top + min(h - ch, max(0, round(h * self.y - ch / 2))),
@@ -298,6 +354,8 @@ def record(settings, area, hwnd, stop, started):
                 pt = relative(box, point)
                 if pt and stamp >= start:
                     focus.event(stamp - start, kind, pt, mixer)
+            mouse = windows.pointer()
+            focus.move(t, box, mouse)
             crop = focus.crop(t, box)
             shot, src = screenshot(screen, box)
             img = render(
@@ -307,7 +365,7 @@ def record(settings, area, hwnd, stop, started):
                 box,
                 focus,
                 t,
-                windows.pointer(),
+                mouse,
                 camera.image if camera else None,
             )
             del src, shot

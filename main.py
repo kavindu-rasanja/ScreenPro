@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 import windows
-from recorder import CREDIT, DEFAULTS, effective, record, screenshot
+from recorder import CREDIT, DEFAULTS, RATIOS, Focus, effective, record, screenshot
 from settings import FPS, QUALITY, RES, Settings
 from style import CSS, LOGO, Switch, button, combo, device, label, row
 
@@ -175,7 +175,7 @@ class Main(QWidget):
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         self.preview.setFixedHeight(
-            min(340, max(118, self.screen().availableGeometry().height() - 384))
+            min(340, max(118, self.screen().availableGeometry().height() - 428))
         )
         root.addWidget(self.preview)
         self.video = {}
@@ -189,6 +189,29 @@ class Main(QWidget):
             item.activated.connect(self.update_video)
             self.video[key] = item
         root.addLayout(row(*self.video.values()))
+        self.ratio = combo(list(RATIOS), self.cfg["ratio"])
+        self.ratio.setFixedWidth(126)
+        self.ratio.setAccessibleName("Aspect ratio")
+        self.ratio.activated.connect(
+            lambda: self.change("ratio", self.ratio.currentText())
+        )
+        self.follow = Switch(self.cfg["follow"], "Follow mouse")
+        self.typing = Switch(self.cfg["typing"], "Follow typing")
+        self.follow.clicked.connect(lambda on: self.change("follow", on))
+        self.typing.clicked.connect(lambda on: self.change("typing", on))
+        self.controls.extend([self.ratio, self.follow, self.typing])
+        root.addLayout(
+            row(
+                label("Aspect ratio"),
+                self.ratio,
+                None,
+                label("Follow mouse"),
+                self.follow,
+                None,
+                label("Follow typing"),
+                self.typing,
+            )
+        )
         tiles = []
         self.switches = {}
         for key, name in [
@@ -223,6 +246,10 @@ class Main(QWidget):
         self.next_preview = 0
 
     def refresh(self):
+        self.ratio.setCurrentText(self.cfg["ratio"])
+        self.follow.setChecked(self.cfg["follow"])
+        self.typing.setChecked(self.cfg["typing"])
+        self.next_preview = 0
         cfg = effective(self.cfg)
         for k, item in self.video.items():
             item.setCurrentText(str(cfg[k]) + (" FPS" if k == "fps" else ""))
@@ -241,6 +268,7 @@ class Main(QWidget):
 
     def change(self, key, value):
         self.cfg[key] = value
+        self.next_preview = 0
         self.save()
 
     def update_video(self):
@@ -395,7 +423,9 @@ class Main(QWidget):
         self.next_preview = t + (1 if self.cfg["low"] else 0.4)
         try:
             box = windows.bounds(self.handle) if self.handle else self.area
-            _shot, image = screenshot(self.screen_grab, box)
+            preview_focus = Focus(self.cfg)
+            preview_focus.move(0, box, windows.pointer())
+            _shot, image = screenshot(self.screen_grab, preview_focus.crop(0, box))
             small = image.scaled(
                 self.preview.contentsRect().size(),
                 Qt.KeepAspectRatio,

@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from recorder import CREDIT, DEFAULTS
+from recorder import CREDIT, DEFAULTS, RATIOS
 from sound import RATE, TONES, tone
 from style import Switch, button, combo, label, row
 
@@ -76,6 +76,7 @@ class Settings(QDialog):
             layout.addWidget(label(title, "heading"))
             layout.addSpacing(4)
             if i == 0:
+                self.choice("Aspect ratio", "ratio", list(RATIOS))
                 self.choice("Resolution", "resolution", RES)
                 self.choice("Frame rate (FPS)", "fps", FPS)
                 self.choice("Quality", "quality", QUALITY)
@@ -87,12 +88,18 @@ class Settings(QDialog):
                     "Low memory mode overrides video settings with 480p, 15 FPS and Economy. Output is H.264 MP4."
                 )
             elif i == 1:
+                self.toggle("Follow mouse", "follow")
+                self.toggle("Zoom while moving", "move_zoom")
+                self.fields["follow"].toggled.connect(
+                    self.fields["move_zoom"].setEnabled
+                )
+                self.fields["move_zoom"].setEnabled(cfg["follow"])
                 self.toggle("Zoom on mouse click", "zoom")
                 self.toggle("Follow typing cursor", "typing")
                 self.spin("Magnification", "scale", 1.2, 4, 0.1, " ×")
                 self.spin("Hold after last action", "hold", 0.5, 15, 0.5, " s")
                 self.note(
-                    "The recorded view follows the text caret in supported apps. Moving the caret also restarts the timer."
+                    "Typing takes priority until the hold ends or you click. Enable Zoom while moving to follow on an uncropped screen."
                 )
             elif i == 2:
                 self.toggle("Add clicks to video", "clicks")
@@ -120,7 +127,7 @@ class Settings(QDialog):
                     "Press F9 to stop a recording from another app. The recorder minimizes when capture starts."
                 )
             else:
-                layout.addWidget(label("ScreenPro   1.2.0", "brand"))
+                layout.addWidget(label("ScreenPro   1.3.0", "brand"))
                 layout.addWidget(label(CREDIT, "credit"))
                 self.note(
                     "Windows desktop recorder • H.264 / AAC\nBuilt with PySide6, PyAV, FFmpeg and MSS."

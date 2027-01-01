@@ -1,4 +1,4 @@
-# ScreenPro 1.2.0 for Windows
+# ScreenPro 1.3.0 for Windows
 
 **Developed by Kavindu Rasanja**
 
@@ -16,7 +16,7 @@ Use 64-bit Windows 10 22H2 or Windows 11 and install [Python 3.12 for Windows](h
 BUILD_EXE.cmd
 ```
 
-The script creates a local virtual environment, installs dependencies, runs six tests and builds the app with PyInstaller. It generates the Windows icon from `logo.svg`. PyAV supplies the FFmpeg libraries, so you do not need to install a separate FFmpeg executable.
+The script creates a local virtual environment, installs dependencies, runs the automated tests and builds the app with PyInstaller. It generates the Windows icon from `logo.svg`. PyAV supplies the FFmpeg libraries, so you do not need to install a separate FFmpeg executable.
 
 When the build finishes, launch ScreenPro from the same Command Prompt.
 
@@ -46,7 +46,7 @@ To test and package an existing environment, close the app and run these command
 ## Record a video
 
 1. Choose **Full screen**, **Window** or **Region**. For multiple monitors, choose a display in Full screen mode first. In Region mode, drag to select an area or press Esc to cancel.
-2. Select a resolution, frame rate and quality. The resolution sets a height limit. Small regions retain their original dimensions apart from rounding to even pixels. High and Ultra quality usually produce larger files than Balanced or Economy.
+2. Choose an aspect ratio, resolution, frame rate and quality. Original keeps the source shape and limits its height. Fixed ratios crop the source and scale the crop to the selected output size. High and Ultra quality usually produce larger files than Balanced or Economy.
 3. Turn on **System audio**, **Microphone** or **Webcam** as needed. ScreenPro uses the default Windows audio devices. The first DirectShow camera opens when recording starts and appears in the lower-right corner of the video.
 4. Select **Start recording**. The window minimizes. Look for the ScreenPro icon in the system tray.
 5. Press **F9** to stop, or right-click the tray icon and choose **Stop recording**. You can also restore the main window and use the stop button.
@@ -55,6 +55,23 @@ To test and package an existing environment, close the app and run these command
 **Window capture records the visible area of the desktop.** Other windows that cover the selected window will appear in the video. Keep the window visible and avoid changing its aspect ratio. Minimizing or closing it stops capture.
 
 Recordings default to `%USERPROFILE%\Videos\ScreenPro`. Change the destination under **Settings → General**. Preferences are stored in `%LOCALAPPDATA%\ScreenPro\settings.json`.
+
+## Choose a frame
+
+The **Aspect ratio** menu below the preview works with Full screen, Window and Region. It is also available in **Settings → Video**. A fixed ratio fills the frame by cropping the top and bottom or sides. Choose Original to keep the entire source visible when zoomed out.
+
+| Aspect ratio | 720p | 1080p | Low memory / 480p |
+| --- | --- | --- | --- |
+| 9:16 portrait | 720 × 1280 | 1080 × 1920 | 270 × 480 |
+| 4:3 | 960 × 720 | 1440 × 1080 | 640 × 480 |
+| 1:1 / 4:4 square | 720 × 720 | 1080 × 1080 | 480 × 480 |
+| 16:9 landscape | 1280 × 720 | 1920 × 1080 | 832 × 468* |
+
+*For an exact 16:9 frame with even dimensions, the fixed 480p preset uses 832 × 468. Original on a 1920 × 1080 display produces 852 × 480.
+
+**Follow mouse** pans the crop toward the pointer without a click. On an uncropped screen, enable **Settings → Auto zoom → Zoom while moving** to zoom in as the pointer moves. Otherwise, there is no room to pan until you zoom in. Disable Follow mouse for a stationary crop. Turn off click zoom and Follow typing too if you need a completely fixed view.
+
+**Follow typing** gives the text cursor priority over mouse movement until the hold timer ends or you click. For a vertical tutorial, select 9:16 and enable both follow switches. Try typing near the left edge of a document, then click near the right edge to move the view.
 
 ## Zoom and typing
 
