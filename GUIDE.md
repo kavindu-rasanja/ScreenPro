@@ -1,8 +1,36 @@
-# ScreenPro 1.3.0 for Windows
+# ScreenPro 1.3.1 for Windows
 
 **Developed by Kavindu Rasanja**
 
-[Build the app](#build-the-app) · [Run from source](#run-from-source) · [Record a video](#record-a-video) · [Troubleshooting](#troubleshooting)
+[Update ScreenPro](#update-screenpro) · [Build an installer](#build-a-setup-exe-for-another-pc) · [Build the app](#build-the-app) · [Run from source](#run-from-source) · [Record a video](#record-a-video) · [Troubleshooting](#troubleshooting)
+
+## Update ScreenPro
+
+**GitHub source** already includes the 1.3.1 patch. For a fresh copy, select **Code → Download ZIP** on GitHub and extract it. If you have a clean local clone on `main`, open Command Prompt in the repository and run
+
+```bat
+git pull --ff-only origin main
+```
+
+Rebuild with `BUILD_EXE.cmd` for a portable folder or `BUILD_SETUP.cmd` for an installer. Open **Settings → About** to verify version 1.3.1. The previous square preset is now labeled **1:1**. Choose **3:4** for portrait recording and use **Settings → Auto zoom** to adjust zoom and follow speeds independently.
+
+### Apply the replacement patch
+
+If you received the 1.3.1 patch ZIP, close ScreenPro and back up the existing 1.2.0 or 1.3.0 source folder first. Extract the patch and copy **all its files** into the folder containing `BUILD_EXE.cmd`, replacing matching files. The patch includes complete replacements for changed files and relies on the remaining original files. Do not copy it into an installed app folder or `dist`. A full 1.3.1 source download already contains the patch.
+
+## Build a setup EXE for another PC
+
+On the build PC, install 64-bit Python 3.12 with pip and the Python Launcher, and [Inno Setup 6.3 or newer](https://jrsoftware.org/isdl.php). The first build requires internet access. Close any running copy of ScreenPro. Open Command Prompt in the source folder and run
+
+```bat
+BUILD_SETUP.cmd
+```
+
+This command calls `BUILD_EXE.cmd`, checks the output, then compiles `ScreenPro.iss`. You do not need a separate build step. If the compiler is in a custom folder, set its path first with a command such as `set "ISCC=D:\Tools\Inno Setup 6\ISCC.exe"`.
+
+Copy **only** `installer\ScreenPro-Setup-1.3.1-x64.exe` to the other Windows 10/11 x64 PC. Run it under the intended Windows account. It installs the app and its runtime libraries under `%LOCALAPPDATA%\Programs\ScreenPro`, adds a Start menu entry and offers an optional desktop shortcut. Python, Inno Setup and a separate FFmpeg executable are not required on the destination PC.
+
+To update an installation, stop recording, exit the app and run the newer setup under the same account. To uninstall, use Windows Settings → Apps → Installed apps. User preferences and recordings are kept separately. The generated installer is unsigned. Test a fresh install, a short recording, playback and uninstall on a second PC before distributing it.
 
 ## Build the app
 
@@ -64,7 +92,8 @@ The **Aspect ratio** menu below the preview works with Full screen, Window and R
 | --- | --- | --- | --- |
 | 9:16 portrait | 720 × 1280 | 1080 × 1920 | 270 × 480 |
 | 4:3 | 960 × 720 | 1440 × 1080 | 640 × 480 |
-| 1:1 / 4:4 square | 720 × 720 | 1080 × 1080 | 480 × 480 |
+| 3:4 portrait | 540 × 720 | 810 × 1080 | 360 × 480 |
+| 1:1 square | 720 × 720 | 1080 × 1080 | 480 × 480 |
 | 16:9 landscape | 1280 × 720 | 1920 × 1080 | 832 × 468* |
 
 *For an exact 16:9 frame with even dimensions, the fixed 480p preset uses 832 × 468. Original on a 1920 × 1080 display produces 852 × 480.
@@ -74,6 +103,12 @@ The **Aspect ratio** menu below the preview works with Full screen, Window and R
 **Follow typing** gives the text cursor priority over mouse movement until the hold timer ends or you click. For a vertical tutorial, select 9:16 and enable both follow switches. Try typing near the left edge of a document, then click near the right edge to move the view.
 
 ## Zoom and typing
+
+In **Settings → Auto zoom**, set **Zoom speed** to control how quickly the image zooms in and out. **Follow speed** controls how quickly the crop pans toward the pointer or typing cursor. Both sliders range from 25% to 250%. Start at 100%. For a slower tutorial, try 65% zoom and 85% follow. For quicker pointer tracking, try 150% follow. Click **Save changes**.
+
+For a 3:4 recording of a single app, choose Window, select the app, choose 3:4 and turn on Follow mouse. Move the pointer inside the visible window. The crop can only pan along axes where it is smaller than the window. Enable Zoom while moving for additional room to pan. At low speeds, a sudden pointer jump can briefly move outside the crop while the frame catches up. The preview follows mouse motion. Typing and click effects are applied during recording.
+
+For smoother motion, start with 30 FPS. Use 60 FPS only if the PC can sustain it. Low memory mode limits capture to 15 FPS. The preview and the recording use separate refresh rates.
 
 Under **Settings → Auto zoom**, enable click zoom and typing follow independently. Set magnification from **1.2× to 4×** and the hold time from **0.5 to 15 seconds**. Select **Save changes**.
 

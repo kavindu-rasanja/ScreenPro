@@ -34,7 +34,7 @@ class Settings(QDialog):
             | Qt.WindowCloseButtonHint
             | Qt.CustomizeWindowHint
         )
-        self.setFixedSize(660, 464)
+        self.setFixedSize(660, 480)
         self.cfg = cfg.copy()
         self.fields = {}
         root = QVBoxLayout(self)
@@ -88,6 +88,7 @@ class Settings(QDialog):
                     "Low memory mode overrides video settings with 480p, 15 FPS and Economy. Output is H.264 MP4."
                 )
             elif i == 1:
+                layout.setSpacing(7)
                 self.toggle("Follow mouse", "follow")
                 self.toggle("Zoom while moving", "move_zoom")
                 self.fields["follow"].toggled.connect(
@@ -98,8 +99,10 @@ class Settings(QDialog):
                 self.toggle("Follow typing cursor", "typing")
                 self.spin("Magnification", "scale", 1.2, 4, 0.1, " ×")
                 self.spin("Hold after last action", "hold", 0.5, 15, 0.5, " s")
+                self.speed("Zoom speed", "zoom_speed")
+                self.speed("Follow speed", "pan_speed")
                 self.note(
-                    "Typing takes priority until the hold ends or you click. Enable Zoom while moving to follow on an uncropped screen."
+                    "100% is the default. Lower values ease in more slowly. Typing takes priority until the hold ends or you click."
                 )
             elif i == 2:
                 self.toggle("Add clicks to video", "clicks")
@@ -127,7 +130,7 @@ class Settings(QDialog):
                     "Press F9 to stop a recording from another app. The recorder minimizes when capture starts."
                 )
             else:
-                layout.addWidget(label("ScreenPro   1.3.0", "brand"))
+                layout.addWidget(label("ScreenPro   1.3.1", "brand"))
                 layout.addWidget(label(CREDIT, "credit"))
                 self.note(
                     "Windows desktop recorder • H.264 / AAC\nBuilt with PySide6, PyAV, FFmpeg and MSS."
@@ -164,6 +167,21 @@ class Settings(QDialog):
 
     def toggle(self, title, key):
         self.field(title, key, Switch(self.cfg[key], title))
+
+    def speed(self, title, key):
+        slider = QSlider(Qt.Horizontal)
+        slider.setAccessibleName(title)
+        slider.setRange(25, 250)
+        slider.setSingleStep(5)
+        slider.setPageStep(25)
+        slider.setFixedWidth(190)
+        value = label("")
+        value.setFixedWidth(49)
+        slider.valueChanged.connect(lambda v: value.setText(f"{v}%"))
+        slider.setValue(self.cfg[key])
+        value.setText(f"{slider.value()}%")
+        self.fields[key] = slider
+        self.layout_page.addLayout(row(label(title), None, slider, value))
 
     def spin(self, title, key, lo, hi, step, suffix):
         item = QDoubleSpinBox()

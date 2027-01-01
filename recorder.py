@@ -20,13 +20,16 @@ RATIOS = {
     "Original": None,
     "9:16": (9, 16),
     "4:3": (4, 3),
-    "1:1 / 4:4": (1, 1),
+    "3:4": (3, 4),
+    "1:1": (1, 1),
     "16:9": (16, 9),
 }
 DEFAULTS = {
     "ratio": "Original",
     "follow": True,
     "move_zoom": False,
+    "zoom_speed": 100,
+    "pan_speed": 100,
     "resolution": "720p",
     "fps": 30,
     "quality": "Balanced",
@@ -71,9 +74,9 @@ def size(box, cfg):
     aspect = RATIOS.get(cfg["ratio"])
     if aspect:
         a, b = aspect
-        # Portrait uses the short side for HD presets. Keep 480p lightweight.
+        # 9:16 uses the short side for HD presets. Keep 480p lightweight.
         pixels = int(cfg["resolution"][:-1])
-        unit = pixels // (a if a < b and pixels >= 720 else b)
+        unit = pixels // (a if (a, b) == (9, 16) and pixels >= 720 else b)
         unit -= unit % 2
         return a * unit, b * unit
     factor = min(1, int(cfg["resolution"][:-1]) / h, 3840 / w)
@@ -87,6 +90,16 @@ def relative(box, point):
             return x / box[2], y / box[3]
 
 
+def smooth(current, velocity, target, rate, dt):
+    """Exact critically damped step for a stationary target over dt seconds."""
+    offset = current - target
+    impulse = velocity + rate * offset
+    decay = exp(-rate * dt)
+    return target + (offset + impulse * dt) * decay, (
+        velocity - rate * impulse * dt
+    ) * decay
+
+
 class Focus:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -94,6 +107,7 @@ class Focus:
         self.x = self.y = 0.5
         self.target = (0.5, 0.5)
         self.zoom = 1.0
+        self.vx = self.vy = self.vz = 0.0
         self.mark = None
         self.mouse = None
         self.typing_until = -1
@@ -130,24 +144,39 @@ class Focus:
         self.until = t + self.cfg["hold"]
 
     def crop(self, t, box):
-        dt = min(0.15, max(0, t - self.last))
         first_frame = self.last < 0
+        dt = 0 if first_frame else min(0.15, max(0, t - self.last))
         self.last = t
         desired = self.cfg["scale"] if t < self.until else 1.0
         fw, fh = framing(box, self.cfg)
-        if first_frame or (self.zoom < 1.005 and (fw, fh) == box[2:]):
-            self.x, self.y = self.target
-        self.zoom += (desired - self.zoom) * (1 - exp(-dt * 11))
-        if desired == 1 and self.zoom < 1.004:
-            self.zoom = 1.0
-        self.x += (self.target[0] - self.x) * (1 - exp(-dt * 13))
-        self.y += (self.target[1] - self.y) * (1 - exp(-dt * 13))
+        zoom_rate = 18 * self.cfg["zoom_speed"] / 100
+        self.zoom, self.vz = smooth(self.zoom, self.vz, desired, zoom_rate, dt)
+        if abs(desired - self.zoom) < 0.001 and abs(self.vz) < 0.02:
+            self.zoom, self.vz = desired, 0.0
         left, top, w, h = box
         cw, ch = round(fw / self.zoom), round(fh / self.zoom)
-        # Keep fast pointer jumps and line breaks inside the visible crop.
-        tx, ty = self.target
-        self.x = max(tx - 0.43 * cw / w, min(tx + 0.43 * cw / w, self.x))
-        self.y = max(ty - 0.43 * ch / h, min(ty + 0.43 * ch / h, self.y))
+        # Ease between reachable camera centers so edge-to-edge pans use
+        # the same time curve as short moves, even on wide crops.
+        mx, my = cw / (2 * w), ch / (2 * h)
+        tx = max(mx, min(1 - mx, self.target[0]))
+        ty = max(my, min(1 - my, self.target[1]))
+        if first_frame:
+            self.x, self.y = tx, ty
+        # Accelerate on long jumps instead of snapping the crop to the pointer.
+        # Distance is measured in visible frame widths, including zoom.
+        distance = max(abs(tx - self.x) * w / cw, abs(ty - self.y) * h / ch)
+        pan_rate = (
+            31
+            * self.cfg["pan_speed"]
+            / 100
+            * min(2.5, 1 + max(0, distance - 0.32) * 0.7)
+        )
+        self.x, self.vx = smooth(self.x, self.vx, tx, pan_rate, dt)
+        self.y, self.vy = smooth(self.y, self.vy, ty, pan_rate, dt)
+        if abs(tx - self.x) * w < 1.5 and tx in (mx, 1 - mx):
+            self.x, self.vx = tx, 0.0
+        if abs(ty - self.y) * h < 1.5 and ty in (my, 1 - my):
+            self.y, self.vy = ty, 0.0
         return (
             left + min(w - cw, max(0, round(w * self.x - cw / 2))),
             top + min(h - ch, max(0, round(h * self.y - ch / 2))),

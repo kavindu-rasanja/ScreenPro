@@ -23,7 +23,16 @@ from PySide6.QtWidgets import (
 )
 
 import windows
-from recorder import CREDIT, DEFAULTS, RATIOS, Focus, effective, record, screenshot
+from recorder import (
+    CREDIT,
+    DEFAULTS,
+    RATIOS,
+    Focus,
+    effective,
+    record,
+    render,
+    screenshot,
+)
 from settings import FPS, QUALITY, RES, Settings
 from style import CSS, LOGO, Switch, button, combo, device, label, row
 
@@ -39,6 +48,12 @@ def load():
                 cfg[key] = saved[key]
     except (OSError, ValueError, AttributeError):
         pass
+    if cfg["ratio"] == "1:1 / 4:4":
+        cfg["ratio"] = "1:1"
+    if cfg["ratio"] not in RATIOS:
+        cfg["ratio"] = "Original"
+    for k in ("zoom_speed", "pan_speed"):
+        cfg[k] = max(25, min(250, cfg[k]))
     return cfg
 
 
@@ -242,13 +257,13 @@ class Main(QWidget):
         self.setFixedHeight(self.sizeHint().height())
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
-        self.timer.start(30)
-        self.next_preview = 0
+        self.timer.start(16)
 
     def refresh(self):
         self.ratio.setCurrentText(self.cfg["ratio"])
         self.follow.setChecked(self.cfg["follow"])
         self.typing.setChecked(self.cfg["typing"])
+        self.preview_focus = Focus(self.cfg)
         self.next_preview = 0
         cfg = effective(self.cfg)
         for k, item in self.video.items():
@@ -268,6 +283,7 @@ class Main(QWidget):
 
     def change(self, key, value):
         self.cfg[key] = value
+        self.preview_focus = Focus(self.cfg)
         self.next_preview = 0
         self.save()
 
@@ -350,6 +366,7 @@ class Main(QWidget):
         self.mode, self.area, self.handle = mode, area, handle
         self.source.setText(title + "  ▾")
         self.tabs.button(mode).setChecked(True)
+        self.preview_focus = Focus(self.cfg)
         self.next_preview = 0
 
     def toggle(self):
@@ -420,17 +437,19 @@ class Main(QWidget):
             or QApplication.activeModalWidget()
         ):
             return
-        self.next_preview = t + (1 if self.cfg["low"] else 0.4)
+        # Preserve the motion state between preview ticks, just as in the encoder.
+        self.next_preview = t + (1 / 12 if self.cfg["low"] else 1 / 32)
         try:
             box = windows.bounds(self.handle) if self.handle else self.area
-            preview_focus = Focus(self.cfg)
-            preview_focus.move(0, box, windows.pointer())
-            _shot, image = screenshot(self.screen_grab, preview_focus.crop(0, box))
-            small = image.scaled(
-                self.preview.contentsRect().size(),
-                Qt.KeepAspectRatio,
-                Qt.SmoothTransformation,
-            )
+            mouse = windows.pointer()
+            focus = self.preview_focus
+            focus.move(t, box, mouse)
+            crop = focus.crop(t, box)
+            _shot, image = screenshot(self.screen_grab, box)
+            rect = self.preview.contentsRect()
+            fit = min(rect.width() / crop[2], rect.height() / crop[3])
+            dim = (max(1, round(crop[2] * fit)), max(1, round(crop[3] * fit)))
+            small = render(image, dim, crop, box, focus, t, mouse)
             self.preview.setPixmap(QPixmap.fromImage(small))
         except Exception as e:  # noqa: BLE001 - report backend errors at thread boundary
             self.preview.setText(str(e))

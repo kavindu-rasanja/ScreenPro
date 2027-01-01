@@ -132,9 +132,10 @@ class Checks(unittest.TestCase):
         z = r.Focus(dict(r.DEFAULTS, ratio="9:16", clicks=False, hold=0.5))
         z.move(0, box, (-1900, 100))
         self.assertEqual(z.crop(0, box)[0], -1920)
-        z.move(0.1, box, (-10, 100))
+        z.move(1 / 30, box, (-10, 100))
         x, y, w, h = z.crop(1 / 30, box)
-        self.assertTrue(x <= -10 < x + w)
+        self.assertGreater(x, -1920)
+        self.assertLess(x + w, 0)  # A distant pointer jump pans over multiple frames.
         for i in range(2, 11):
             x, y, w, h = z.crop(i / 30, box)
         self.assertEqual(x + w, 0)
@@ -168,12 +169,74 @@ class Checks(unittest.TestCase):
             crop = z.crop(i / 10, box)
         self.assertEqual(crop, box)
 
+    def test_speed_controls(self):
+        box = (0, 0, 1920, 1080)
+        for fps in (15, 30, 60):
+            zooms = []
+            pans = []
+            for speed in (25, 100, 250):
+                f = r.Focus(
+                    dict(
+                        r.DEFAULTS,
+                        ratio="3:4",
+                        zoom_speed=speed,
+                        pan_speed=speed,
+                        clicks=False,
+                    )
+                )
+                f.crop(0, box)
+                f.event(0, "click", (0.56, 0.5), None)
+                for i in range(1, fps // 15 + 1):
+                    f.crop(i / fps, box)
+                zooms.append(f.zoom)
+                pans.append(f.x)
+                if fps == 15 and speed == 100:
+                    baseline = f.zoom, f.x
+                if speed == 100:
+                    np.testing.assert_allclose([f.zoom, f.x], baseline)
+            self.assertTrue(zooms[0] < zooms[1] < zooms[2])
+            self.assertTrue(pans[0] < pans[1] < pans[2])
+
+    def test_pan_is_continuous(self):
+        box = (-1920, 40, 1920, 1080)
+        for ratio in ("9:16", "3:4", "4:3", "1:1"):
+            z = r.Focus(dict(r.DEFAULTS, ratio=ratio))
+            z.move(0, box, (-1850, 100))
+            positions = [z.crop(0, box)[0]]
+            for i in range(1, 61):
+                z.move(i / 60, box, (-5, 100))
+                x, y, w, h = z.crop(i / 60, box)
+                self.assertTrue(-1920 <= x <= -w and 40 <= y <= 1120 - h)
+                positions.append(x)
+            self.assertEqual(positions, sorted(positions))
+            self.assertGreater(len(set(positions)), 3)
+            self.assertEqual(positions[-1], -w)
+
+    def test_settings_migration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            path.write_text('{"ratio":"1:1 / 4:4","follow":false}')
+            with patch.object(main, "CONFIG", path):
+                cfg = main.load()
+            self.assertEqual(cfg["ratio"], "1:1")
+            self.assertFalse(cfg["follow"])
+            self.assertEqual(cfg["pan_speed"], 100)
+            dialog = main.Settings(None, cfg)
+            dialog.fields["zoom_speed"].setValue(150)
+            dialog.fields["pan_speed"].setValue(65)
+            self.assertEqual(dialog.values()["zoom_speed"], 150)
+            self.assertEqual(dialog.values()["pan_speed"], 65)
+            dialog.reset()
+            self.assertEqual(dialog.values()["zoom_speed"], 100)
+            dialog.close()
+
     def test_output_ratios(self):
         box = (0, 0, 1920, 1080)
         expected = {
             "9:16": (1080, 1920),
             "4:3": (1440, 1080),
-            "1:1 / 4:4": (1080, 1080),
+            "3:4": (810, 1080),
+            "1:1": (1080, 1080),
             "16:9": (1920, 1080),
         }
         with tempfile.TemporaryDirectory() as folder:
